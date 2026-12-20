@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { api, apiEnabled } from './api'
-import { Workspace, sections } from './Workspace'
+import { roleNames, type Session } from './api'
+import { Auth } from './Auth'
+import { Workspace, accessible, sections } from './Workspace'
 import type { Page } from './Workspace'
 import { useDictation } from './useDictation'
 
 const narrowScreen = matchMedia('(max-width: 799px)')
 const darkScreen = matchMedia('(prefers-color-scheme: dark)')
-const pageIds = Object.keys(sections) as Page[]
 const diamond = 'M0 0 15 -25.980762 0 -51.961524 -15 -25.980762 Z'
 type Message = { author: '你' | '智向'; text: string }
 
-function Mark({ answering }: { answering: boolean }) {
-  return <svg viewBox="-58 -58 116 116" className={answering ? 'mark answering' : 'mark'} aria-hidden="true">
+function Mark() {
+  return <svg viewBox="-58 -58 116 116" className="mark" aria-hidden="true">
     <g className="anchor">
       <g className="slots">
         <path className="left-wing" d={diamond} fill="currentColor" />
@@ -33,8 +33,89 @@ function ActionIcon({ name }: { name: 'sun' | 'moon' | 'mic' | 'send' }) {
   </svg>
 }
 
+type EntryPhase = 'idle' | 'requesting' | keyof typeof nextEntryPhase | 'ready'
+const nextEntryPhase = { folding: 'fading', fading: 'moving', moving: 'unfolding', unfolding: 'revealing', revealing: 'ready' } as const
+
 export default function App() {
-  const [page, setPage] = useState<Page | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
+  const [notice, setNotice] = useState('')
+  const [entry, setEntry] = useState<EntryPhase>('idle')
+  const app = useRef<HTMLDivElement>(null)
+  const entering = entry !== 'idle' && entry !== 'requesting' && entry !== 'ready'
+  const showMain = entry === 'revealing' || entry === 'ready'
+  useEffect(() => {
+    if (entry === 'idle' || entry === 'requesting' || entry === 'ready' || !app.current) return
+    // Wait for the actual transitions, including a fold already underway during login.
+    // With reduced motion there are no animations to wait for.
+    const animations = app.current.getAnimations({ subtree: true })
+    let cancelled = false
+    Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (!cancelled) setEntry(nextEntryPhase[entry])
+    })
+    return () => { cancelled = true }
+  }, [entry])
+  useEffect(() => {
+    if (entry === 'ready') app.current?.querySelector<HTMLButtonElement>('.masthead .brand')?.focus({ preventScroll: true })
+  }, [entry])
+  function begin(next: Session) {
+    setSession(next)
+    setEntry('folding')
+  }
+  function requestChange(busy: boolean) {
+    setEntry(previous => busy && previous === 'idle' ? 'requesting' : !busy && previous === 'requesting' ? 'idle' : previous)
+  }
+  const [systemDark, setSystemDark] = useState(darkScreen.matches)
+  const [choice, setChoice] = useState(() => localStorage.getItem('skillvector-theme'))
+  const dark = choice === 'dark' || (choice !== 'light' && systemDark)
+  const themeLabel = dark ? '切换到明亮主题' : '切换到暗色主题'
+  useEffect(() => {
+    const recolor = () => setSystemDark(darkScreen.matches)
+    darkScreen.addEventListener('change', recolor)
+    return () => darkScreen.removeEventListener('change', recolor)
+  }, [])
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
+  function toggleTheme() {
+    const next = dark ? 'light' : 'dark'; localStorage.setItem('skillvector-theme', next); setChoice(next)
+  }
+  function end(reason: string) {
+    history.replaceState(null, '', location.pathname + location.search)
+    setNotice(reason); setSession(null); setEntry('idle')
+  }
+  useEffect(() => {
+    if (!session) return
+    const timer = window.setTimeout(() => { session.logout(); setNotice('登录已过期，请重新登录。') }, session.expiresAt - Date.now())
+    return () => clearTimeout(timer)
+  }, [session])
+  const theme = <button className="icon-button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+    <ActionIcon name={dark ? 'sun' : 'moon'} />
+  </button>
+  return <div ref={app} className="app" data-entry={entry}>
+    {showMain && session ? <SignedIn session={session} theme={theme} entering={entering} /> :
+      <div className="shell auth-shell" inert={entering}>
+        <header className="masthead"><span className="brand">智向 <small>SKILLVECTOR</small></span>{theme}</header>
+        <main className="auth-main">
+          <div className="auth-art"><p>职业发展与模拟面试</p></div>
+          <Auth notice={notice} onLogin={begin} onEnd={end} onRequestChange={requestChange} />
+        </main>
+      </div>}
+    <div className="shell mark-layer" aria-hidden="true"><div className="mark-position"><Mark /></div></div>
+  </div>
+}
+
+function SignedIn({ session, theme, entering }: { session: Session; theme: React.ReactNode; entering: boolean }) {
+  const { user, api } = session
+  const pages = accessible[user.role]
+  const canChat = user.role !== 'recruiter'
+  function readRoute() {
+    const route = location.hash.slice(2)
+    if (location.hash.startsWith('#/')) {
+      if (canChat && route === 'home') return null
+      const allowed = pages.find(id => id === route)
+      if (allowed) return allowed
+    }
+    return user.role === 'student' ? null : pages[0]
+  }
+  const [page, setPage] = useState<Page | null>(readRoute)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
@@ -42,28 +123,30 @@ export default function App() {
   const [requestPhase, setRequestPhase] = useState<'idle' | 'preparing' | 'answering'>('idle')
   const pending = requestPhase !== 'idle'
   const [narrow, setNarrow] = useState(narrowScreen.matches)
-  const [systemDark, setSystemDark] = useState(darkScreen.matches)
-  const [choice, setChoice] = useState(() => localStorage.getItem('skillvector-theme'))
-  const [account, setAccount] = useState<{token: string; role: string} | null>(null)
-  const [loginError, setLoginError] = useState('')
-  const login = useRef<HTMLDialogElement>(null)
   const conversation = useRef('')
   const panelToggle = useRef<HTMLButtonElement>(null)
   const assistant = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const voice = useDictation(text => setDraft(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text))
-  const dark = choice === 'dark' || (choice !== 'light' && systemDark)
-  const themeLabel = dark ? '切换到明亮主题' : '切换到暗色主题'
   const drawer = page !== null && narrow && open
   const hidden = page !== null && !open
 
   useEffect(() => {
     const resize = () => setNarrow(narrowScreen.matches)
-    const recolor = () => setSystemDark(darkScreen.matches)
-    narrowScreen.addEventListener('change', resize); darkScreen.addEventListener('change', recolor)
-    return () => { narrowScreen.removeEventListener('change', resize); darkScreen.removeEventListener('change', recolor) }
+    narrowScreen.addEventListener('change', resize)
+    return () => narrowScreen.removeEventListener('change', resize)
   }, [])
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
+  useEffect(() => {
+    function navigate() {
+      const next = readRoute()
+      const canonical = '#/' + (next ?? 'home')
+      if (location.hash !== canonical) history.replaceState(null, '', canonical)
+      setPage(next)
+    }
+    navigate()
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [user.role])
   useEffect(() => {
     if (drawer) panelToggle.current?.focus()
     else if (!page && open && document.activeElement === document.body) log.current?.focus({ preventScroll: true })
@@ -83,13 +166,14 @@ export default function App() {
     }
   }, [drawer, narrow, page])
   useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [messages, open, notice])
-  function toggleTheme() {
-    const next = dark ? 'light' : 'dark'; localStorage.setItem('skillvector-theme', next); setChoice(next)
-  }
   function close() { voice.cancel(); setOpen(false); panelToggle.current?.focus() }
-  function select(id: Page) { if (!page) setOpen(true); setPage(id) }
-  function home() { voice.cancel(); setPage(null); setOpen(false) }
-  function returnToChat() { setPage(null); setOpen(true) }
+  function select(id: Page) {
+    if (!pages.includes(id)) return
+    if (!page && !narrow && canChat) setOpen(true)
+    location.hash = '/' + id
+  }
+  function home() { voice.cancel(); location.hash = canChat ? '/home' : '/hiring'; setOpen(false) }
+  function returnToChat() { location.hash = '/home'; setOpen(true) }
   function drawerKey(event: KeyboardEvent<HTMLElement>) {
     if (!drawer) return
     if (event.key === 'Escape') { event.preventDefault(); close(); return }
@@ -99,52 +183,41 @@ export default function App() {
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
     if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setLoginError('')
-    const form = event.currentTarget
-    try {
-      const session = await api('/auth/login', '', Object.fromEntries(new FormData(form)))
-      if (typeof session.access_token !== 'string' || !session.access_token) throw new Error('服务没有返回有效登录凭据。')
-      const profile = await api('/me', session.access_token)
-      setAccount({ token: session.access_token, role: profile.role }); form.reset(); login.current?.close()
-    } catch (error) { setLoginError(error instanceof Error ? error.message : '登录失败。') }
-  }
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (!text || pending || voice.state !== 'idle') return
+    if (!canChat || !text || pending || voice.state !== 'idle') return
     setOpen(true); setDraft(''); setNotice(''); setMessages(old => [...old, { author: '你', text }]); setRequestPhase('preparing')
     try {
-      if (apiEnabled && !account) throw new Error('尚未发送到服务器，请登录后重新提问。')
-      const token = account?.token ?? ''
       if (!conversation.current) {
-        const resource = await api('/assistant/conversations', token, {})
+        const resource = await api<{ id: string }>('/assistant/conversations', { method: 'POST' })
         if (typeof resource.id !== 'string' || !resource.id) throw new Error('会话服务未返回会话编号。')
         conversation.current = resource.id
       }
       setRequestPhase('answering')
-      const reply = await api('/assistant/conversations/' + encodeURIComponent(conversation.current) + '/messages', token, { content: text })
+      const reply = await api<{ content: string }>('/assistant/conversations/' + encodeURIComponent(conversation.current) + '/messages', {
+        method: 'POST', body: JSON.stringify({ content: text }),
+      })
       if (typeof reply.content !== 'string' || !reply.content.trim()) throw new Error('服务未返回有效回复。')
       setMessages(old => [...old, { author: '智向', text: reply.content }])
     } catch (error) { setNotice(error instanceof Error ? error.message : '服务暂不可用。') }
     finally { setRequestPhase('idle') }
   }
 
-  return <div className="shell" data-layout={page ? 'work' : 'home'} data-open={open}>
+  return <div className="shell signed-in" data-layout={page ? 'work' : 'home'} data-open={open}
+    data-answering={requestPhase === 'answering'} data-chat={canChat} inert={entering}>
     <header className="masthead" inert={drawer}>
       <button className="brand" onClick={home} aria-label="智向首页">智向 <small>SKILLVECTOR</small></button>
-      <div>{apiEnabled && !account && <button onClick={() => login.current?.showModal()}>登录</button>}
-        <button className="icon-button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
-          <ActionIcon name={dark ? 'sun' : 'moon'} />
-        </button></div>
+      <div className="account"><span title={user.email}>{roleNames[user.role]} · {user.display_name}</span>
+        <button onClick={session.logout}>退出登录</button>{theme}</div>
     </header>
     <nav className="sections" aria-label="职业发展栏目" inert={drawer}>
-      {pageIds.filter(id => id !== 'talent' || account?.role === 'teacher').map(id =>
+      {pages.map(id =>
         <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => select(id)}>{sections[id].label}</button>)}
     </nav>
-    <main className="work-content" hidden={!page} inert={drawer}><Workspace page={page} /></main>
+    <main className="work-content" hidden={!page} inert={drawer}><Workspace page={page} api={api} /></main>
     {drawer && <div className="scrim" onClick={close} aria-hidden="true" />}
-    <aside ref={assistant} className="assistant" role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label="智向助手" onKeyDown={drawerKey}>
+    {canChat && <aside ref={assistant} className="assistant" role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label="智向助手" onKeyDown={drawerKey}>
       {page && <div className="assistant-heading" aria-hidden={hidden}><h2>AI 助手</h2></div>}
       {page && <button ref={panelToggle} className="panel-toggle" aria-expanded={open} aria-controls="chat"
         aria-label={open ? '收起侧栏对话' : '展开侧栏对话'} title={open ? '收起侧栏对话' : '展开侧栏对话'}
@@ -154,7 +227,6 @@ export default function App() {
         </svg>
       </button>}
       <div className="mark-position">
-        <Mark answering={requestPhase === 'answering'} />
         {page && <button className="return-to-chat" aria-label="返回首页对话" title="返回首页对话" onClick={returnToChat} />}
       </div>
       <div id="chat" className="chat" inert={hidden} aria-hidden={hidden}>
@@ -179,12 +251,6 @@ export default function App() {
           {voice.error && <p role="status">{voice.error}</p>}
         </form>
       </div>
-    </aside>
-    <dialog ref={login}><form onSubmit={signIn}><h2>登录智向</h2>
-      <label>邮箱<input name="email" type="email" autoComplete="username" required /></label>
-      <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
-      {loginError && <p role="alert">{loginError}</p>}
-      <div className="actions"><button type="button" onClick={() => login.current?.close()}>取消</button><button className="primary">登录</button></div>
-    </form></dialog>
+    </aside>}
   </div>
 }

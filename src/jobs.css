@@ -1,0 +1,23 @@
+.jobs { max-width: 720px; margin-bottom: 28px; overflow-wrap: anywhere; }
+.jobs fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.jobs label { min-width: 0; font-weight: 600; }
+.jobs :is(input, textarea) { margin-top: 6px; font-weight: 400; }
+.job-description-field { grid-column: 1 / -1; }
+.jobs form { margin-bottom: 32px; }
+.jobs .actions { margin-top: 16px; }
+.job-list-header, .job-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.job-list-header { margin-bottom: 12px; align-items: center; }
+.job-list details { border-top: 1px solid var(--line); }
+.job-list summary { padding: 12px 0; cursor: pointer; }
+.job-list summary:hover strong, .job-list details[open] strong { text-decoration: underline; text-underline-offset: 4px; }
+.job-meta { margin: 4px 0 0 18px; }
+.job-list details p { margin: 0 0 12px 18px; }
+.job-description { white-space: pre-wrap; }

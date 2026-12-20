@@ -1,0 +1,33 @@
+.students { max-width: 800px; overflow-wrap: anywhere; }
+.students section > p { margin-top: 8px; }
+.student-import { margin-bottom: 28px; padding: 20px 0; border-block: 1px solid var(--line); }
+.student-import fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 0 16px; border: 0; min-width: 0; padding: 0; margin: 0; }
+.student-import fieldset button { grid-column: 1 / -1; justify-self: start; margin-top: 16px; }
+.account-credentials { white-space: pre-wrap; padding: 12px; background: var(--surface); user-select: all; }
+.student-import label { display: block; margin-top: 16px; font-weight: 600; }
+.student-import input { display: block; max-width: 100%; margin-top: 8px; font-weight: 400; }
+.student-import input::file-selector-button {
+  padding: 8px 12px;
+  margin-right: 12px;
+  color: var(--ink);
+  background: var(--canvas);
+  font: inherit;
+  border: 1px solid var(--control);
+  border-radius: 0;
+  cursor: pointer;
+}
+.student-import input::file-selector-button:hover { background: var(--surface); }
+.student-list-header, .students li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.student-list-header { justify-content: space-between; margin-bottom: 12px; }
+.student-list-header span { font-weight: 400; }
+.students ul { padding: 0; margin: 12px 0; list-style: none; }
+.students li { padding: 12px 0; border-block-end: 1px solid var(--line); }
+.student-identity, .student-login { flex: 1 1 180px; min-width: 0; }
+.student-identity span { margin-left: 4px; font-family: ui-monospace, monospace; }
+.student-login code { display: block; margin-top: 6px; user-select: all; }
+.students .student-batch { max-height: 36dvh; overflow-y: auto; padding: 0 12px; background: var(--surface); }
+.student-batch li:last-child { border: 0; }
+.students li button { margin-left: auto; }
+@media (max-width: 480px) {
+  .students li > .student-identity { flex-basis: 100%; }
+}
