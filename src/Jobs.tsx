@@ -65,7 +65,9 @@ function JobList({ api, recruiter }: { api: Api; recruiter: boolean }) {
     {result?.items.length === 0 && <p className="note">{recruiter ? '你还没有发布岗位。' : '暂无企业发布的岗位。'}</p>}
     {result?.items.length ? <div className="job-cards">{result.items.map(job =>
       <button className="job-card" type="button" key={job.id} onClick={() => { setSelected(job); setCopied('') }}>
-        <strong>{job.company_name}</strong><span>{job.title}</span>
+        <strong>{job.company_name}</strong>
+        <span className="job-card-title">{job.title}</span>
+        <span className="job-card-description">{job.description}</span>
       </button>)}</div> : null}
     {(page > 1 || result?.has_more) && <div className="actions">
       <button type="button" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>上一页</button>
@@ -113,7 +115,6 @@ export function Jobs({ api, recruiter }: { api: Api; recruiter: boolean }) {
     setSending(true)
     try {
       const payload = Object.fromEntries(fields)
-      delete payload.delivery
       const job = await api<Job>('/jobs', { method: 'POST', body: JSON.stringify(payload) })
       form.reset()
       setPublished(job)
@@ -137,6 +138,7 @@ export function Jobs({ api, recruiter }: { api: Api; recruiter: boolean }) {
           <fieldset disabled={sending}>
             <label>公司名称<input name="company_name" required maxLength={120} autoComplete="organization" /></label>
             <label>岗位名称<input name="title" required maxLength={100} /></label>
+            <label>工作地点<input name="location" required maxLength={100} placeholder="城市或办公地点" /></label>
             <label>岗位要求描述<textarea name="description" rows={5} required maxLength={5000} /></label>
             <label>联系方式<input name="contact" required maxLength={200} placeholder="邮箱或电话" /></label>
             <label>投递链接 / 邮箱<input name="delivery" required maxLength={300} placeholder="https://… 或邮箱" /></label>
