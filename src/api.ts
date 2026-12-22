@@ -3,13 +3,14 @@
 const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
 export const roleNames = { student: '学生', teacher: '教职工', recruiter: '招聘者' } as const
 export type Role = keyof typeof roleNames
-export type User = { id: string; display_name: string; email: string; role: Role }
-export type Api = <T>(path: string, options?: RequestInit) => Promise<T>
+export type User = { id: string; display_name: string; email: string; role: Role; developer?: boolean }
+type RequestOptions<T> = RequestInit & { read?: (response: Response) => Promise<T> }
+export type Api = <T>(path: string, options?: RequestOptions<T>) => Promise<T>
 export type Session = { user: User; api: Api; expiresAt: number; logout: () => void }
 
-async function request<T>(path: string, options: RequestInit, token?: string, expired?: () => void): Promise<T> {
+async function request<T>(path: string, { read, ...options }: RequestOptions<T>, token?: string, expired?: () => void): Promise<T> {
   const headers = new Headers(options.headers)
-  headers.set('Accept', 'application/json')
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json')
   if (typeof options.body === 'string') headers.set('Content-Type', 'application/json')
   if (token) headers.set('Authorization', `Bearer ${token}`)
   let response: Response
@@ -19,6 +20,7 @@ async function request<T>(path: string, options: RequestInit, token?: string, ex
     throw new Error('无法连接服务器，请检查网络或服务配置。')
   }
   if (response.status === 401) expired?.()
+  if (response.ok && read) return read(response)
   const json = response.headers.get('Content-Type')?.includes('application/json')
   const data = json ? await response.json() : undefined
   if (!response.ok) throw new Error(data?.error?.message || `请求失败（HTTP ${response.status}）。`)

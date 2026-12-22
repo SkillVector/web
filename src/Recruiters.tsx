@@ -35,9 +35,6 @@ export function Recruiters({ api }: { api: Api }) {
   }
 
   return <div className="students">
-    <p className="kicker">工作区 / 教职工</p>
-    <h1>招聘者开户</h1>
-    <p className="lead">为招聘者创建账号并分发登录信息。教职工账号由超级管理员创建。</p>
     {created ? <section className="student-import">
       <h2>账号已创建</h2>
       <p>初始密码仅本次显示，首次登录须改密。离开页面后无法再次查看。</p>
@@ -48,6 +45,7 @@ export function Recruiters({ api }: { api: Api }) {
       </div>
       {message && <p role="status">{message}</p>}
     </section> : <form className="student-import" onSubmit={submit}>
+      <h2>创建招聘者账号</h2>
       <fieldset disabled={busy}>
         <label>姓名<input name="display_name" required maxLength={64} /></label>
         <label>校园邮箱<input name="email" type="email" required placeholder={`recruiter${schoolSuffix}`} /></label>

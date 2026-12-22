@@ -1,0 +1,27 @@
+ .resume-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: start; }
+.resume-form { display: grid; gap: 18px; max-width: 760px; }
+.resume-form fieldset { min-width: 0; display: grid; gap: 12px; border: 1px solid var(--line); padding: 16px; }
+.resume-form legend { font-weight: 700; padding: 0 6px; }
+.resume-form label { display: grid; gap: 6px; font-weight: 600; }
+.resume-form input, .resume-form textarea, .resume-form select { font-weight: 400; }
+.resume-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.experience-form { position: relative; }
+.resume-form > .primary { justify-self: start; }
+.resume-template-picker { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.resume-template-picker span { color: var(--muted); margin-right: 4px; }
+.resume-template-picker [aria-pressed='true'] { background: var(--ink); color: var(--canvas); }
+.resume-preview { min-height: 420px; padding: clamp(18px, 3vw, 32px); background: var(--canvas); border: 1px solid var(--line); box-shadow: 0 3px 12px color-mix(in srgb, var(--ink) 10%, transparent); overflow-wrap: anywhere; }
+.resume-preview header { padding-bottom: 16px; border-bottom: 2px solid var(--ink); margin-bottom: 18px; }
+.resume-preview header h2 { font-size: 26px; margin-bottom: 8px; }
+.resume-preview header p { color: var(--muted); font-size: 13px; }
+.resume-preview h3 { margin-bottom: 12px; }
+.resume-preview section { margin: 0 0 16px; }
+.resume-entry-title { display: flex; justify-content: space-between; gap: 12px; }
+.resume-preview time, .resume-preview small { color: var(--muted); font-size: 13px; }
+.resume-preview section p { white-space: pre-wrap; margin-top: 6px; }
+.template-modern { border-top: 8px solid var(--ink); }
+.template-modern header { border-bottom-width: 1px; }
+.template-compact { padding: 18px; font-size: 14px; }
+.template-compact header { padding-bottom: 10px; margin-bottom: 12px; }
+.template-compact section { margin-bottom: 10px; }
+ .resume-preview-wrap { min-width: 0; }

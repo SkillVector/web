@@ -5,23 +5,11 @@ import { Auth } from './Auth'
 import { Workspace, accessible, sections } from './Workspace'
 import type { Page } from './Workspace'
 import { useDictation } from './useDictation'
+import { Mark, AssistantMessages, useAssistant } from './Assistant'
+import type { Motion } from './Assistant'
 
 const narrowScreen = matchMedia('(max-width: 799px)')
 const darkScreen = matchMedia('(prefers-color-scheme: dark)')
-const diamond = 'M0 0 15 -25.980762 0 -51.961524 -15 -25.980762 Z'
-type Message = { author: '你' | '智向'; text: string }
-
-function Mark() {
-  return <svg viewBox="-58 -58 116 116" className="mark" aria-hidden="true">
-    <g className="anchor">
-      <g className="slots">
-        <path className="left-wing" d={diamond} fill="currentColor" />
-        <path d={diamond} transform="rotate(30)" fill="var(--neutral)" />
-        <path className="right-wing" d={diamond} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      </g>
-    </g>
-  </svg>
-}
 
 function ActionIcon({ name }: { name: 'sun' | 'moon' | 'mic' | 'send' }) {
   return <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none"
@@ -40,6 +28,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [notice, setNotice] = useState('')
   const [entry, setEntry] = useState<EntryPhase>('idle')
+  const [motion, setMotion] = useState<Motion>('idle')
   const app = useRef<HTMLDivElement>(null)
   const entering = entry !== 'idle' && entry !== 'requesting' && entry !== 'ready'
   const showMain = entry === 'revealing' || entry === 'ready'
@@ -90,7 +79,7 @@ export default function App() {
     <ActionIcon name={dark ? 'sun' : 'moon'} />
   </button>
   return <div ref={app} className="app" data-entry={entry}>
-    {showMain && session ? <SignedIn session={session} theme={theme} entering={entering} /> :
+    {showMain && session ? <SignedIn session={session} theme={theme} entering={entering} onMotion={setMotion} /> :
       <div className="shell auth-shell" inert={entering}>
         <header className="masthead"><span className="brand">智向 <small>SKILLVECTOR</small></span>{theme}</header>
         <main className="auth-main">
@@ -98,13 +87,13 @@ export default function App() {
           <Auth notice={notice} onLogin={begin} onEnd={end} onRequestChange={requestChange} />
         </main>
       </div>}
-    <div className="shell mark-layer" aria-hidden="true"><div className="mark-position"><Mark /></div></div>
+    <div className="shell mark-layer" aria-hidden="true"><div className="mark-position"><Mark motion={session && showMain ? motion : 'idle'} /></div></div>
   </div>
 }
 
-function SignedIn({ session, theme, entering }: { session: Session; theme: React.ReactNode; entering: boolean }) {
+function SignedIn({ session, theme, entering, onMotion }: { session: Session; theme: React.ReactNode; entering: boolean; onMotion: (motion: Motion) => void }) {
   const { user, api } = session
-  const pages = accessible[user.role]
+  const pages = user.developer ? Object.keys(sections) as Page[] : accessible[user.role]
   const canChat = user.role !== 'recruiter'
   function readRoute() {
     const route = location.hash.slice(2)
@@ -116,17 +105,75 @@ function SignedIn({ session, theme, entering }: { session: Session; theme: React
     return user.role === 'student' ? null : pages[0]
   }
   const [page, setPage] = useState<Page | null>(readRoute)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(() => readRoute() !== null && !narrowScreen.matches && canChat)
   const [draft, setDraft] = useState('')
-  const [messages, setMessages] = useState<Message[]>([])
-  const [notice, setNotice] = useState('')
-  const [requestPhase, setRequestPhase] = useState<'idle' | 'preparing' | 'answering'>('idle')
-  const pending = requestPhase !== 'idle'
+  const chat = useAssistant(api)
+  const { pending, messages, partial, notice } = chat
+  useEffect(() => { onMotion(chat.motion) }, [chat.motion, onMotion])
   const [narrow, setNarrow] = useState(narrowScreen.matches)
-  const conversation = useRef('')
   const panelToggle = useRef<HTMLButtonElement>(null)
   const assistant = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
+  const latestAiText = useRef('')
+  useEffect(() => {
+    const isTextInput = (target: EventTarget | null): target is HTMLInputElement | HTMLTextAreaElement => {
+      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return false
+      return target instanceof HTMLTextAreaElement || !['button', 'checkbox', 'file', 'hidden', 'radio', 'range', 'reset', 'submit'].includes(target.type)
+    }
+    const insert = (target: HTMLInputElement | HTMLTextAreaElement, text: string) => {
+      const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), 'value')?.set
+      setter?.call(target, text)
+      try { target.setSelectionRange(text.length, text.length) } catch { /* Unsupported selection type. */ }
+      target.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const inputAt = (event: DragEvent) => {
+      const target = document.elementFromPoint(event.clientX, event.clientY)
+      if (!isTextInput(target) || !target.closest('.work-content')) return null
+      return target
+    }
+    const clearCue = () => document.querySelectorAll('.drop-target').forEach(element => element.classList.remove('drop-target'))
+    const drop = (event: DragEvent) => {
+      const target = inputAt(event)
+      if (!target || !event.dataTransfer) return
+      const text = event.dataTransfer.getData('text/plain')
+      if (!text) return
+      event.preventDefault()
+      clearCue()
+      target.focus()
+      insert(target, text)
+    }
+    const dragover = (event: DragEvent) => {
+      clearCue()
+      const target = inputAt(event)
+      if (target) {
+        event.preventDefault()
+        target.classList.add('drop-target')
+      }
+    }
+    const dragleave = (event: DragEvent) => {
+      if (!inputAt(event)) clearCue()
+    }
+    const shortcut = (event: globalThis.KeyboardEvent) => {
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'i' && isTextInput(event.target) && latestAiText.current) {
+        event.preventDefault(); insert(event.target, latestAiText.current)
+      }
+    }
+    document.addEventListener('drop', drop, true)
+    document.addEventListener('dragover', dragover, true)
+    document.addEventListener('dragleave', dragleave, true)
+    document.addEventListener('dragend', clearCue, true)
+    document.addEventListener('keydown', shortcut)
+    const remember = (event: Event) => { const text = (event as CustomEvent<string>).detail; if (typeof text === 'string') latestAiText.current = text }
+    window.addEventListener('ai-output', remember)
+    return () => {
+      document.removeEventListener('drop', drop, true)
+      document.removeEventListener('dragover', dragover, true)
+      document.removeEventListener('dragleave', dragleave, true)
+      document.removeEventListener('dragend', clearCue, true)
+      document.removeEventListener('keydown', shortcut)
+      window.removeEventListener('ai-output', remember)
+    }
+  }, [])
   const voice = useDictation(text => setDraft(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text))
   const drawer = page !== null && narrow && open
   const hidden = page !== null && !open
@@ -165,7 +212,7 @@ function SignedIn({ session, theme, entering }: { session: Session; theme: React
       panel.style.removeProperty('top'); panel.style.removeProperty('height')
     }
   }, [drawer, narrow, page])
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [messages, open, notice])
+  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight }, [messages, partial, open, notice, page])
   function close() { voice.cancel(); setOpen(false); panelToggle.current?.focus() }
   function select(id: Page) {
     if (!pages.includes(id)) return
@@ -183,29 +230,17 @@ function SignedIn({ session, theme, entering }: { session: Session; theme: React
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
     if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
   }
-  async function send(event: FormEvent<HTMLFormElement>) {
+  function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
     if (!canChat || !text || pending || voice.state !== 'idle') return
-    setOpen(true); setDraft(''); setNotice(''); setMessages(old => [...old, { author: '你', text }]); setRequestPhase('preparing')
-    try {
-      if (!conversation.current) {
-        const resource = await api<{ id: string }>('/assistant/conversations', { method: 'POST' })
-        if (typeof resource.id !== 'string' || !resource.id) throw new Error('会话服务未返回会话编号。')
-        conversation.current = resource.id
-      }
-      setRequestPhase('answering')
-      const reply = await api<{ content: string }>('/assistant/conversations/' + encodeURIComponent(conversation.current) + '/messages', {
-        method: 'POST', body: JSON.stringify({ content: text }),
-      })
-      if (typeof reply.content !== 'string' || !reply.content.trim()) throw new Error('服务未返回有效回复。')
-      setMessages(old => [...old, { author: '智向', text: reply.content }])
-    } catch (error) { setNotice(error instanceof Error ? error.message : '服务暂不可用。') }
-    finally { setRequestPhase('idle') }
+    setOpen(true)
+    setDraft('')
+    void chat.ask(text)
   }
 
   return <div className="shell signed-in" data-layout={page ? 'work' : 'home'} data-open={open}
-    data-answering={requestPhase === 'answering'} data-chat={canChat} inert={entering}>
+    data-motion={chat.motion} data-chat={canChat} inert={entering}>
     <header className="masthead" inert={drawer}>
       <button className="brand" onClick={home} aria-label="智向首页">智向 <small>SKILLVECTOR</small></button>
       <div className="account"><span title={user.email}>{roleNames[user.role]} · {user.display_name}</span>
@@ -231,10 +266,11 @@ function SignedIn({ session, theme, entering }: { session: Session; theme: React
       </div>
       <div id="chat" className="chat" inert={hidden} aria-hidden={hidden}>
         {(page || open) && <div ref={log} className="history" role="log" tabIndex={-1} aria-label="对话记录">
-            {page && !messages.length && <p className="note">从一个目标岗位或一段项目经历开始提问。</p>}
-            {messages.map((message, index) => <article key={index}><b>{message.author}</b><p>{message.text}</p></article>)}
-            {pending && <p role="status">{requestPhase === 'preparing' ? '准备会话…' : '等待回复…'}</p>}{notice && <p className="notice" role="status">{notice}</p>}
+            {page && !messages.length && <p className="note">{page === 'skills' ? '可请 AI 帮你整理技能词条，再复制到词条编辑表单。' : page === 'resume' ? '描述你的真实经历，让 AI 按简历模块整理；回复可编辑后快速填入表单。' : '从一个目标岗位或一段项目经历开始提问。'}</p>}
+            <AssistantMessages chat={chat} />
           </div>}
+        {page === 'skills' && <button type="button" onClick={() => setDraft('请根据我接下来提供的经历，帮我撰写一个能力词条。请先询问我需要补充的事实，不要虚构经历或成果。最终请按「词条名称：…\n自我评价描述：…」格式给出，描述包括技能掌握情况、具体做法和可验证成果。')}>请 AI 帮我撰写词条</button>}
+        {page === 'resume' && <button type="button" onClick={() => setDraft('请根据我接下来提供的真实信息，生成简历表单模块草稿。不要虚构信息；缺失项留空。只返回 JSON，不要 Markdown 代码围栏，格式为 {"contact":{"phone":"","email":"","link":""},"experiences":[{"kind":"工作经历","name":"公司名称或项目名称","period":"起止时间","details":"详细内容"}]}。经历 kind 只能是工作经历、实习经历或项目经历。')}>请 AI 整理简历模块</button>}
         <form className="composer" onSubmit={send}>
           <textarea aria-label="向智向提问" placeholder="向智向提问…" rows={Math.min(4, draft.split('\n').length)} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }

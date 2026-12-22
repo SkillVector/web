@@ -1,4 +1,4 @@
-.jobs { max-width: 720px; margin-bottom: 28px; overflow-wrap: anywhere; }
+ .jobs { position: relative; max-width: 100%; margin-bottom: 28px; overflow-wrap: anywhere; }
 .jobs fieldset {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -11,7 +11,6 @@
 .jobs label { min-width: 0; font-weight: 600; }
 .jobs :is(input, textarea) { margin-top: 6px; font-weight: 400; }
 .job-description-field { grid-column: 1 / -1; }
-.jobs form { margin-bottom: 32px; }
 .jobs .actions { margin-top: 16px; }
 .job-list-header, .job-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .job-list-header { margin-bottom: 12px; align-items: center; }
@@ -21,3 +20,17 @@
 .job-meta { margin: 4px 0 0 18px; }
 .job-list details p { margin: 0 0 12px 18px; }
 .job-description { white-space: pre-wrap; }
+.job-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.job-card { min-height: 148px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 20px; text-align: left; border: 1px solid var(--line); background: var(--surface); }
+.job-card strong { font-size: 18px; }
+.job-card span { font-size: 16px; }
+.job-card:hover { border-color: var(--ink); }
+ .job-overlay { position: absolute; z-index: 20; inset: 0; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--ink) 42%, transparent); }
+ .job-detail, .job-compose { position: relative; width: min(920px, 100%); max-height: min(90dvh, 900px); overflow: auto; padding: 32px; border: 1px solid var(--control); background: var(--canvas); }
+ .job-compose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+ .job-detail { width: min(680px, 100%); }
+.job-detail h3 { margin: 24px 0 8px; font-size: 16px; }
+.job-detail-row { margin: 12px 0; }
+.job-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.job-close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; padding: 0; font-size: 28px; }
+ .job-fab { z-index: 10; width: 60px; height: 60px; padding: 0; font-size: 32px; line-height: 1; background: var(--ink); color: var(--canvas); border-color: var(--ink); }
