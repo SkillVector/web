@@ -5,8 +5,8 @@ import { Auth } from './Auth'
 import { Workspace, accessible, sections } from './Workspace'
 import type { Page } from './Workspace'
 import { useDictation } from './useDictation'
-import { Mark, AssistantMessages, useAssistant } from './Assistant'
-import type { Motion } from './Assistant'
+import { AssistantSlotContext, Mark, AssistantMessages, useAssistant } from './Assistant'
+import type { AssistantChat, AssistantSlot, Motion } from './Assistant'
 const resumeDraftPrompt = `请根据我接下来提供的真实信息，生成简历表单模块草稿。不要虚构信息；缺失项留空。只返回 JSON，不要 Markdown 代码围栏，格式为 ${JSON.stringify({ contact: { name: '', target: '', school: '', education: '', phone: '', email: '', link: '' }, experiences: [{ kind: '工作经历', name: '公司名称或项目名称', period: '起止时间', details: '详细内容' }] })}。经历 kind 只能是工作经历、实习经历或项目经历。学历可填写高中 / 中专、大专、本科、硕士、博士或其他。能力请在简历生成页面从已有词条中选择。`
 const narrowScreen = matchMedia('(max-width: 799px)')
 const darkScreen = matchMedia('(prefers-color-scheme: dark)')
@@ -108,8 +108,26 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
   const [open, setOpen] = useState(() => readRoute() !== null && !narrowScreen.matches && canChat)
   const [draft, setDraft] = useState('')
   const chat = useAssistant(api)
-  const { pending, messages, partial, notice } = chat
-  useEffect(() => { onMotion(chat.motion) }, [chat.motion, onMotion])
+  const [slot, setSlot] = useState<AssistantSlot | null>(null)
+  const view: AssistantChat = slot ? {
+    ask: async () => {},
+    reset: () => {},
+    messages: slot.messages,
+    phase: slot.pending ? 'answering' : 'idle',
+    motion: slot.partial ? 'speaking' : slot.pending ? 'thinking' : 'idle',
+    partial: slot.partial,
+    partialAuthor: slot.partialAuthor,
+    pendingLabel: slot.pendingLabel,
+    notice: slot.notice,
+    pending: slot.pending,
+  } : chat
+  const { pending, messages, partial, notice, motion } = view
+  useEffect(() => { onMotion(motion) }, [motion, onMotion])
+  useEffect(() => {
+    setDraft('')
+    if (!slot) return
+    chat.reset()
+  }, [slot?.id])
   const [narrow, setNarrow] = useState(narrowScreen.matches)
   const panelToggle = useRef<HTMLButtonElement>(null)
   const assistant = useRef<HTMLElement>(null)
@@ -175,8 +193,11 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
     }
   }, [])
   const voice = useDictation(text => setDraft(previous => previous + (previous && !/\s$/.test(previous) ? ' ' : '') + text))
-  const drawer = page !== null && narrow && open
-  const hidden = page !== null && !open
+  const focused = !!slot?.focused
+  const drawer = page !== null && narrow && open && !focused
+  const hidden = page !== null && !open && !focused
+
+  useEffect(() => { if (focused) setOpen(true) }, [focused])
 
   useEffect(() => {
     const resize = () => setNarrow(narrowScreen.matches)
@@ -233,14 +254,15 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
   function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = draft.trim()
-    if (!canChat || !text || pending || voice.state !== 'idle') return
+    if (!canChat || !text || pending || voice.state !== 'idle' || slot?.disabled) return
     setOpen(true)
     setDraft('')
-    void chat.ask(text)
+    if (slot) slot.submit(text)
+    else void chat.ask(text)
   }
 
-  return <div className="shell signed-in" data-layout={page ? 'work' : 'home'} data-open={open}
-    data-motion={chat.motion} data-chat={canChat} inert={entering}>
+  return <AssistantSlotContext.Provider value={setSlot}><div className="shell signed-in" data-layout={focused ? 'interview' : page ? 'work' : 'home'} data-open={open || focused}
+    data-motion={motion} data-chat={canChat} inert={entering}>
     <header className="masthead" inert={drawer}>
       <button className="brand" onClick={home} aria-label="智向首页">智向 <small>SKILLVECTOR</small></button>
       <div className="account"><span title={user.email}>{roleNames[user.role]} · {user.display_name}</span>
@@ -250,11 +272,11 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
       {pages.map(id =>
         <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => select(id)}>{sections[id].label}</button>)}
     </nav>
-    <main className="work-content" hidden={!page} inert={drawer}><Workspace page={page} api={api} userId={user.id} /></main>
+    <main className="work-content" hidden={!page || focused} inert={drawer}><Workspace page={page} api={api} userId={user.id} /></main>
     {drawer && <div className="scrim" onClick={close} aria-hidden="true" />}
     {canChat && <aside ref={assistant} className="assistant" role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label="智向助手" onKeyDown={drawerKey}>
-      {page && <div className="assistant-heading" aria-hidden={hidden}><h2>AI 助手</h2></div>}
-      {page && <button ref={panelToggle} className="panel-toggle" aria-expanded={open} aria-controls="chat"
+      {page && !focused && <div className="assistant-heading" aria-hidden={hidden}><h2>AI 助手</h2></div>}
+      {page && !focused && <button ref={panelToggle} className="panel-toggle" aria-expanded={open} aria-controls="chat"
         aria-label={open ? '收起侧栏对话' : '展开侧栏对话'} title={open ? '收起侧栏对话' : '展开侧栏对话'}
         onClick={() => open ? close() : setOpen(true)}>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
@@ -262,17 +284,19 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
         </svg>
       </button>}
       <div className="mark-position">
-        {page && <button className="return-to-chat" aria-label="返回首页对话" title="返回首页对话" onClick={returnToChat} />}
+        {page && !focused && <button className="return-to-chat" aria-label="返回首页对话" title="返回首页对话" onClick={returnToChat} />}
       </div>
       <div id="chat" className="chat" inert={hidden} aria-hidden={hidden}>
+        {slot?.header}
         {(page || open) && <div ref={log} className="history" role="log" tabIndex={-1} aria-label="对话记录">
-            {page && !messages.length && <p className="note">{page === 'skills' ? '可请 AI 帮你整理技能词条，再复制到词条编辑表单。' : page === 'resume' ? '描述你的真实经历，让 AI 按简历模块整理；回复可编辑后快速填入表单。' : '从一个目标岗位或一段项目经历开始提问。'}</p>}
-            <AssistantMessages chat={chat} />
+            {!slot && page && !messages.length && <p className="note">{page === 'skills' ? '可请 AI 帮你整理技能词条，再复制到词条编辑表单。' : page === 'resume' ? '描述你的真实经历，让 AI 按简历模块整理；回复可编辑后快速填入表单。' : '从一个目标岗位或一段项目经历开始提问。'}</p>}
+            <AssistantMessages chat={view} />
+            {slot?.ended && <p className="note interview-ended">{slot.ended}</p>}
           </div>}
-        {page === 'skills' && <button type="button" onClick={() => setDraft('请根据我接下来提供的经历，帮我撰写一个能力词条。请先询问我需要补充的事实，不要虚构经历或成果。最终请按「词条名称：…\n自我评价描述：…」格式给出，描述包括技能掌握情况、具体做法和可验证成果。')}>请 AI 帮我撰写词条</button>}
-        {page === 'resume' && <button type="button" onClick={() => setDraft(resumeDraftPrompt)}>请 AI 整理简历模块</button>}
-        <form className="composer" onSubmit={send}>
-          <textarea aria-label="向智向提问" placeholder="向智向提问…" rows={Math.min(4, draft.split('\n').length)} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+        {!slot && page === 'skills' && <button type="button" onClick={() => setDraft('请根据我接下来提供的经历，帮我撰写一个能力词条。请先询问我需要补充的事实，不要虚构经历或成果。最终请按「词条名称：…\n自我评价描述：…」格式给出，描述包括技能掌握情况、具体做法和可验证成果。')}>请 AI 帮我撰写词条</button>}
+        {!slot && page === 'resume' && <button type="button" onClick={() => setDraft(resumeDraftPrompt)}>请 AI 整理简历模块</button>}
+        {!slot?.ended && <form className="composer" onSubmit={send}>
+          <textarea aria-label={slot?.label ?? '向智向提问'} placeholder={slot?.placeholder ?? '向智向提问…'} maxLength={slot?.maxLength} rows={Math.min(4, draft.split('\n').length)} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
           }} />
           <div className="actions">{voice.state === 'idle' ?
@@ -280,13 +304,13 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
               <ActionIcon name="mic" />
             </button> : <>
             <button type="button" disabled={voice.state !== 'listening'} onClick={voice.stop}>停止</button><button type="button" onClick={voice.cancel}>取消</button></>}
-            <button type="submit" className="primary icon-button" aria-label="发送" title="发送" disabled={!draft.trim() || pending || voice.state !== 'idle'}>
+            <button type="submit" className="primary icon-button" aria-label="发送" title="发送" disabled={!draft.trim() || pending || voice.state !== 'idle' || slot?.disabled}>
               <ActionIcon name="send" />
             </button></div>
           {voice.state !== 'idle' && <p role="status">{voice.state === 'starting' ? '等待麦克风授权…' : voice.state === 'stopping' ? '正在整理转写…' : '正在听写 · ' + voice.seconds + ' 秒'}</p>}
           {voice.error && <p role="status">{voice.error}</p>}
-        </form>
+        </form>}
       </div>
     </aside>}
-  </div>
+  </div></AssistantSlotContext.Provider>
 }

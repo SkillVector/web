@@ -1,0 +1,17 @@
+.interview-setup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+@media (min-width: 900px) { .interview-setup { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } .interview-history { grid-column: 1 / -1; } }
+.interview-jobs h2, .interview-prepare h2, .interview-history h2 { margin: 0 0 12px; }
+.interview-job-list { display: grid; gap: 12px; }
+.interview-job-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 16px; text-align: left; border: 1px solid var(--line); background: var(--surface); }
+.interview-job-card.is-selected { border-color: var(--ink); }
+.interview-choice { margin: 0 0 12px; font-weight: 600; }
+.interview-prepare { display: grid; gap: 12px; }
+.interview-resume { display: grid; gap: 8px; }
+.interview-resume pre { margin: 8px 0 0; padding: 12px; border: 1px solid var(--line); background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.interview-history { display: grid; gap: 8px; }
+.interview-history-row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px; text-align: left; }
+.interview-room { display: grid; gap: 16px; }
+.interview-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.interview-header h2 { margin: 4px 0; }
+.interview-job p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.interview-ended { font-weight: 600; }
