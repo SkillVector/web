@@ -7,7 +7,7 @@ import type { Page } from './Workspace'
 import { useDictation } from './useDictation'
 import { Mark, AssistantMessages, useAssistant } from './Assistant'
 import type { Motion } from './Assistant'
-
+const resumeDraftPrompt = `请根据我接下来提供的真实信息，生成简历表单模块草稿。不要虚构信息；缺失项留空。只返回 JSON，不要 Markdown 代码围栏，格式为 ${JSON.stringify({ contact: { name: '', target: '', school: '', education: '', phone: '', email: '', link: '' }, experiences: [{ kind: '工作经历', name: '公司名称或项目名称', period: '起止时间', details: '详细内容' }] })}。经历 kind 只能是工作经历、实习经历或项目经历。学历可填写高中 / 中专、大专、本科、硕士、博士或其他。能力请在简历生成页面从已有词条中选择。`
 const narrowScreen = matchMedia('(max-width: 799px)')
 const darkScreen = matchMedia('(prefers-color-scheme: dark)')
 
@@ -250,7 +250,7 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
       {pages.map(id =>
         <button key={id} aria-current={page === id ? 'page' : undefined} onClick={() => select(id)}>{sections[id].label}</button>)}
     </nav>
-    <main className="work-content" hidden={!page} inert={drawer}><Workspace page={page} api={api} /></main>
+    <main className="work-content" hidden={!page} inert={drawer}><Workspace page={page} api={api} userId={user.id} /></main>
     {drawer && <div className="scrim" onClick={close} aria-hidden="true" />}
     {canChat && <aside ref={assistant} className="assistant" role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label="智向助手" onKeyDown={drawerKey}>
       {page && <div className="assistant-heading" aria-hidden={hidden}><h2>AI 助手</h2></div>}
@@ -270,7 +270,7 @@ function SignedIn({ session, theme, entering, onMotion }: { session: Session; th
             <AssistantMessages chat={chat} />
           </div>}
         {page === 'skills' && <button type="button" onClick={() => setDraft('请根据我接下来提供的经历，帮我撰写一个能力词条。请先询问我需要补充的事实，不要虚构经历或成果。最终请按「词条名称：…\n自我评价描述：…」格式给出，描述包括技能掌握情况、具体做法和可验证成果。')}>请 AI 帮我撰写词条</button>}
-        {page === 'resume' && <button type="button" onClick={() => setDraft('请根据我接下来提供的真实信息，生成简历表单模块草稿。不要虚构信息；缺失项留空。只返回 JSON，不要 Markdown 代码围栏，格式为 {"contact":{"phone":"","email":"","link":""},"experiences":[{"kind":"工作经历","name":"公司名称或项目名称","period":"起止时间","details":"详细内容"}]}。经历 kind 只能是工作经历、实习经历或项目经历。')}>请 AI 整理简历模块</button>}
+        {page === 'resume' && <button type="button" onClick={() => setDraft(resumeDraftPrompt)}>请 AI 整理简历模块</button>}
         <form className="composer" onSubmit={send}>
           <textarea aria-label="向智向提问" placeholder="向智向提问…" rows={Math.min(4, draft.split('\n').length)} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }

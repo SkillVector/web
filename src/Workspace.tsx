@@ -24,11 +24,11 @@ export const accessible: Record<Role, readonly Page[]> = {
   recruiter: ['roles', 'hiring'],
 }
 
-export function Workspace({ page, api }: { page: Page | null; api: Api }) {
+export function Workspace({ page, api, userId }: { page: Page | null; api: Api; userId: string }) {
   const [notes, setNotes] = useState<Record<string, string>>({})
   if (page === null) return null
   if (page === 'skills') return <SkillEntries api={api} />
-  if (page === 'resume') return <Resume />
+  if (page === 'resume') return <Resume api={api} userId={userId} />
   if (page === 'students') return <Students api={api} />
   if (page === 'recruiters') return <Recruiters api={api} />
   if (page === 'hiring' || page === 'roles') return <Jobs api={api} recruiter={page === 'hiring'} />
