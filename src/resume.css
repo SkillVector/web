@@ -94,3 +94,13 @@
   .resume-page-frame:last-child { break-after: auto; }
   .resume-preview { transform: none; box-shadow: none; }
 }
+
+.resume-archives { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; font-size: 14px; }
+.resume-archive { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); background: var(--surface); }
+.resume-archive b { font-weight: 600; overflow-wrap: anywhere; }
+.resume-archive button { padding: 2px 8px; font-size: 13px; }
+.resume-save-replace { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.resume-save-replace legend { margin-bottom: 6px; padding: 0; font-weight: 600; }
+.resume-save-replace label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); font-weight: 400; cursor: pointer; }
+.resume-save-replace label span { display: grid; gap: 2px; min-width: 0; }
+.resume-save-replace small { color: var(--muted); }

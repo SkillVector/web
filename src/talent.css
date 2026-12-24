@@ -1,0 +1,22 @@
+.talent { display: grid; gap: 28px; min-width: 0; }
+.talent-jobs, .talent-results { min-width: 0; }
+.talent-job-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.talent-job { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding: 18px 16px; text-align: left; border: 1px solid var(--line); background: var(--surface); }
+.talent-job strong { font-size: 17px; }
+.talent-job-title { font-weight: 400; }
+.talent-job:hover, .talent-job[aria-pressed='true'] { border-color: var(--ink); }
+.talent-job[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.talent-cards { display: grid; gap: 16px; margin-top: 12px; }
+.talent-card { display: grid; gap: 8px; padding: 18px 16px; border: 1px solid var(--line); background: var(--surface); overflow-wrap: anywhere; }
+.talent-card p { margin: 0; }
+.talent-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.talent-card-head strong { font-size: 17px; }
+.talent-card details { border-top: 1px solid var(--line); padding-top: 8px; }
+.talent-card summary { cursor: pointer; }
+.talent-card ul { margin: 8px 0 0; padding-left: 20px; }
+.talent-overlay { position: fixed; z-index: 100; }
+.talent-resume-dialog { position: relative; display: grid; gap: 12px; width: min(900px, 100%); max-height: min(92dvh, 960px); overflow: auto; padding: 28px; border: 1px solid var(--control); background: var(--canvas); }
+.talent-resume-dialog h2 { margin: 0 36px 0 0; }
+.talent-resume-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.talent-resume-tabs button[aria-pressed='true'] { border-color: var(--ink); font-weight: 700; }
+.talent-resume-frame { width: 100%; height: min(70dvh, 760px); border: 1px solid var(--line); background: #fff; }
