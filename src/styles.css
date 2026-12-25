@@ -171,6 +171,15 @@ textarea { resize: vertical; }
 [data-layout='work'][data-open='true'] .assistant::before { opacity: 1; }
 .assistant-heading { position: absolute; right: 0; width: var(--rail); top: var(--header); height: var(--rail-row); display: flex; align-items: center; padding-left: 16px; border-bottom: 1px solid var(--line); transform: translateX(var(--rail-shift, 0%)); transition: transform var(--move), opacity var(--move), visibility var(--move); }
 [data-layout='work'] .chat { height: calc(100% - var(--header) - 88px); }
+[data-layout='interview'], [data-layout='interview'] + .mark-layer {
+  --mark-size: clamp(56px, 6vmin, 80px);
+  --mark-y: calc(var(--header) + var(--mark-size) / 2 + 12px);
+  --chat-top: calc(var(--header) + var(--mark-size) + 24px);
+}
+[data-layout='interview'] .sections, [data-layout='interview'] .work-content { display: none; }
+[data-layout='interview'] .chat { top: var(--chat-top); bottom: 24px; height: auto; }
+[data-layout='interview'] .history { flex: 1; max-height: none; }
+.interview-brief { flex: none; display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
  .work-content { position: absolute; top: calc(var(--header) + var(--rail-row)); bottom: 0; left: 0; right: 0; padding: 32px clamp(20px,4vw,64px); overflow: auto; border-top: 1px solid var(--line); container-type: inline-size; transition: right var(--move), border-color var(--move); }
  [data-open='true'] .work-content { right: var(--rail); }
  .work-content > .note { margin-bottom: 16px; }

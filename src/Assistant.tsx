@@ -1,20 +1,54 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { EventSourceParserStream } from 'eventsource-parser/stream'
 import type { Api } from './api'
 
-type Message = { author: '你' | '智向'; text: string; incomplete?: boolean }
+export type Message = { author: string; text: string; incomplete?: boolean }
 
 export type Motion = 'idle' | 'thinking' | 'speaking'
 
 export type AssistantChat = {
   ask: (question: string) => Promise<void>
+  reset: () => void
   messages: Message[]
   phase: 'idle' | 'preparing' | 'answering'
   motion: Motion
   partial: string
   notice: string
   pending: boolean
+  partialAuthor?: string
+  pendingLabel?: string
 }
+
+/** A page can lend the global assistant panel to its own conversation (the interview room does). */
+export type AssistantSlot = {
+  id: string
+  messages: Message[]
+  partial: string
+  partialAuthor: string
+  pending: boolean
+  pendingLabel: string
+  notice: string
+  label: string
+  placeholder: string
+  maxLength?: number
+  disabled: boolean
+  ended?: string
+  submit: (text: string) => void
+  /** Render the slot as a focused, centered conversation with no page navigation. */
+  focused?: boolean
+  header?: ReactNode
+}
+
+export const AssistantSlotContext = createContext<Dispatch<SetStateAction<AssistantSlot | null>> | null>(null)
+
+export function useAssistantSlot(slot: AssistantSlot | null) {
+  const setSlot = useContext(AssistantSlotContext)
+  useEffect(() => {
+    if (setSlot) setSlot(slot)
+  }, [setSlot, slot])
+  useEffect(() => () => { setSlot?.(null) }, [setSlot])
+ }
 
 const diamond = 'M0 0 15 -25.980762 0 -51.961524 -15 -25.980762 Z'
 
@@ -119,13 +153,24 @@ export function useAssistant(api: Api): AssistantChat {
       if (visible) setMessages(old => [...old, { author: '智向', text: visible, incomplete: true }])
       setNotice(error instanceof Error ? error.message : 'AI 服务暂不可用。')
     } finally {
-      active.current = null
-      setPartial('')
-      setPhase('idle')
+      if (active.current?.signal === signal) {
+        active.current = null
+        setPartial('')
+        setPhase('idle')
+      }
     }
   }
+  function reset() {
+    active.current?.abort()
+    active.current = null
+    conversation.current = ''
+    setMessages([])
+    setPartial('')
+    setNotice('')
+    setPhase('idle')
+  }
   const motion = partial ? 'speaking' : phase === 'answering' ? 'thinking' : 'idle'
-  return { ask, messages, phase, motion, partial, notice, pending: phase !== 'idle' }
+  return { ask, reset, messages, phase, motion, partial, notice, pending: phase !== 'idle' }
 }
 
 export function AssistantMessages({ chat }: { chat: AssistantChat }) {
@@ -152,8 +197,8 @@ export function AssistantMessages({ chat }: { chat: AssistantChat }) {
           }}>{text}</p>
       </article>
     })}
-    {partial ? <article aria-live="off"><strong>智向</strong><p className="ai-stream">{partial}</p></article>
-      : chat.pending && <p role="status">{phase === 'preparing' ? '准备会话…' : '等待回复…'}</p>}
+    {partial ? <article aria-live="off"><strong>{chat.partialAuthor ?? '智向'}</strong><p className="ai-stream">{partial}</p></article>
+      : chat.pending && <p role="status">{chat.pendingLabel ?? (phase === 'preparing' ? '准备会话…' : '等待回复…')}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
   </>
 }

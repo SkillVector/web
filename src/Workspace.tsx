@@ -5,6 +5,7 @@ import { Jobs } from './Jobs'
 import { SkillEntries } from './SkillEntries'
 import { Students } from './Students'
 import { Recruiters } from './Recruiters'
+import { Interview } from './Interview'
 
 export const sections = {
   roles: { label: '就业资讯', lead: '浏览企业发布的岗位信息，点击卡片查看完整职位要求与联系方式。', fields: [] },
@@ -29,6 +30,7 @@ export function Workspace({ page, api, userId }: { page: Page | null; api: Api; 
   if (page === null) return null
   if (page === 'skills') return <SkillEntries api={api} />
   if (page === 'resume') return <Resume api={api} userId={userId} />
+  if (page === 'interview') return <Interview api={api} userId={userId} />
   if (page === 'students') return <Students api={api} />
   if (page === 'recruiters') return <Recruiters api={api} />
   if (page === 'hiring' || page === 'roles') return <Jobs api={api} recruiter={page === 'hiring'} />
