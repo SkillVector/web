@@ -267,9 +267,7 @@ function StudentList({ api }: { api: Api }) {
 export function Students({ api }: { api: Api }) {
   const [batch, setBatch] = useState(0)
   return <div className="students">
-    <p className="kicker">工作区 / 教职工</p>
-    <h1>学生管理</h1>
-    <p className="lead">为学生创建账号，管理你名下的学生名单和登录权限。</p>
+
     <StudentCreate api={api} onCreated={() => setBatch(n => n + 1)} />
     <StudentImport api={api} onCreated={() => setBatch(n => n + 1)} />
     <StudentList key={batch} api={api} />
