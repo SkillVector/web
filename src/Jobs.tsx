@@ -15,7 +15,7 @@ type Job = {
 
 type JobPage = { items: Job[]; has_more: boolean }
 
-function JobList({ api, recruiter }: { api: Api; recruiter: boolean }) {
+function JobList({ api }: { api: Api }) {
   const [page, setPage] = useState(1)
   const [refresh, setRefresh] = useState(0)
   const [result, setResult] = useState<JobPage | null>(null)
@@ -55,14 +55,14 @@ function JobList({ api, recruiter }: { api: Api; recruiter: boolean }) {
   return <>
   <section className="job-list" aria-busy={loading}>
     <div className="job-list-header">
-      <h2>{recruiter ? '我发布的岗位' : '最新岗位'}</h2>
+      <h2>最新岗位</h2>
       <button type="button" disabled={loading} onClick={() => setRefresh(n => n + 1)}>
         {error ? '重新加载' : '刷新'}
       </button>
     </div>
     {loading && <p className="note" role="status">正在加载岗位…</p>}
     {error && <p role="alert">{error}</p>}
-    {result?.items.length === 0 && <p className="note">{recruiter ? '你还没有发布岗位。' : '暂无企业发布的岗位。'}</p>}
+    {result?.items.length === 0 && <p className="note">暂无企业发布的岗位。</p>}
     {result?.items.length ? <div className="job-cards">{result.items.map(job =>
       <button className="job-card" type="button" key={job.id} onClick={() => { setSelected(job); setCopied('') }}>
         <strong>{job.company_name}</strong>
@@ -93,7 +93,7 @@ function JobList({ api, recruiter }: { api: Api; recruiter: boolean }) {
   </>
 }
 
-export function Jobs({ api, recruiter }: { api: Api; recruiter: boolean }) {
+export function Jobs({ api }: { api: Api }) {
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const [published, setPublished] = useState<Job | null>(null)
@@ -127,7 +127,7 @@ export function Jobs({ api, recruiter }: { api: Api; recruiter: boolean }) {
   }
 
   return <div className="jobs">
-    <JobList key={published?.id} api={api} recruiter={recruiter} />
+    <JobList key={published?.id} api={api} />
     <button type="button" className="job-fab" aria-label="投放岗位信息" title="投放岗位信息" onClick={() => setComposer(true)}>+</button>
     {composer && <div className="job-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setComposer(false) }}>
       <section className="job-compose" role="dialog" aria-modal="true" aria-labelledby="job-compose-title">

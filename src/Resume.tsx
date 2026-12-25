@@ -1,15 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent } from 'react'
 import type { Api } from './api'
+import { blankContact, blankExperience, educationOptions, experienceKinds, parseSavedResume, resumeDocumentHtml, templates, type Contact, type Experience, type SavedResumeContent, type SkillEntry, type Template } from './resumeDocument'
 import './resume.css'
-type Contact = { name: string; target: string; school: string; education: string; phone: string; email: string; link: string }
-type Experience = { kind: '工作经历' | '实习经历' | '项目经历'; name: string; period: string; details: string }
-type SkillEntry = { id: string; name: string; description: string; created_at: string; updated_at: string }
-type Template = 'classic' | 'modern' | 'compact'
-const blankContact: Contact = { name: '', target: '', school: '', education: '', phone: '', email: '', link: '' }
-const educationOptions = ['高中 / 中专', '大专', '本科', '硕士', '博士', '其他']
-const blankExperience = (): Experience => ({ kind: '工作经历', name: '', period: '', details: '' })
-const experienceKinds: Experience['kind'][] = ['工作经历', '实习经历', '项目经历']
-
 function SelectField({ label, value, options, placeholder, onChange }: { label: string; value: string; options: readonly string[]; placeholder?: string; onChange: (value: string) => void }) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(Math.max(0, options.indexOf(value)))
@@ -69,7 +61,8 @@ function pagesFor(experiences: Experience[], skills: SkillEntry[]) {
 }
 
 type StoredResume = { contact: Contact; experiences: Experience[]; selectedSkills: string[]; template: Template; photoUrl: string }
-const templates: Template[] = ['classic', 'modern', 'compact']
+type ResumeArchive = { id: string; name: string; created_at: string; updated_at: string }
+type ResumeArchiveDetail = ResumeArchive & { content: string }
 
 function loadResume(userId: string): StoredResume | null {
   try {
@@ -88,57 +81,6 @@ function loadResume(userId: string): StoredResume | null {
       photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : '',
     }
   } catch { return null }
-}
-
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
-const withBreaks = (value: string) => escapeHtml(value).replaceAll('\n', '<br>')
-
-function resumeDocumentHtml({ contact, experiences, skills, photoUrl, template }: { contact: Contact; experiences: Experience[]; skills: SkillEntry[]; photoUrl: string; template: Template }) {
-  const compact = template === 'compact'
-  const modern = template === 'modern'
-  const headingColor = modern ? '#0f766e' : '#1d4ed8'
-  const headingRule = modern ? '#99f6e4' : '#bfdbfe'
-  const headerRule = modern ? '#14b8a6' : '#2563eb'
-  const contactLines = [contact.phone, contact.email, contact.link].filter(Boolean)
-  const education = [contact.school, contact.education].filter(Boolean).join('　|　')
-  let firstBlock = true
-  const block = (title: string, body: string) => { const titleClass = firstBlock ? 'block-title block-title-first' : 'block-title'; firstBlock = false; return `<div class="block"><div class="${titleClass}">${title}</div>${body}</div>` }
-  const skillsBody = skills.length ? block('个人能力', skills.map(skill => `<div class="entry"><div class="entry-title">${escapeHtml(skill.name)}</div><div class="entry-detail">${withBreaks(skill.description)}</div></div>`).join('')) : ''
-  const experienceBody = experienceKinds.map(kind => {
-    const items = experiences.filter(item => item.kind === kind && (item.name || item.details))
-    return items.length ? block(kind, items.map(item => `<div class="entry"><table class="entry-head"><tr><td class="entry-title">${escapeHtml(item.name)}</td><td class="entry-period">${escapeHtml(item.period)}</td></tr></table><div class="entry-detail">${withBreaks(item.details)}</div></div>`).join('')) : ''
-  }).join('')
-  return `<!doctype html><html lang="zh-CN" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${escapeHtml(contact.name || '简历')}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>
-@page { size: A4; margin: ${compact ? '13mm 15mm' : '16mm 17mm'}; }
-@page WordSection1 { size: 21cm 29.7cm; margin: ${compact ? '13mm 15mm' : '16mm 17mm'}; mso-page-orientation: portrait; }
-div.WordSection1 { page: WordSection1; }
-body, div.WordSection1 { margin: 0; color: #172033; font-family: Arial; mso-fareast-font-family: "Microsoft YaHei"; font-size: ${compact ? '9pt' : '10.5pt'}; line-height: ${compact ? '132%' : '142%'}; }
-table { border-collapse: collapse; width: 100%; }
-td { padding: 0; vertical-align: top; }
-.header-wrap { margin-bottom: ${compact ? '8.25pt' : '12pt'}; }
-table.header td { vertical-align: bottom; padding: 0 0 ${compact ? '6pt' : '9pt'}; border-bottom: 1.5pt solid ${headerRule}; }
-td.photo { width: 26mm; padding-left: 9pt; text-align: right; }
-td.photo img { width: 26mm; height: 26mm; }
-td.contact { text-align: right; color: #475569; font-size: 9pt; padding-left: 12pt; white-space: nowrap; }
-td.contact div { margin: 0 0 1.5pt; }
-.resume-name { margin: 0 0 3pt; color: #172033; font-size: ${compact ? '21pt' : '25pt'}; line-height: 115%; font-weight: 700; }
-.resume-target { margin: 0; color: #2563eb; font-size: 12pt; }
-.resume-education { margin: 3pt 0 0; color: #475569; font-size: 9pt; }
-.block { margin-bottom: ${compact ? '6.75pt' : '10.5pt'}; }
-.block-title { margin: 0 0 6.75pt; padding-top: 3pt; color: ${headingColor}; font-size: 12pt; font-weight: 700; border-top: 0.75pt solid ${headingRule}; }
-.block-title-first { border-top: none; padding-top: 0; }
-.entry { margin: 0 0 ${compact ? '4.5pt' : '7.5pt'}; }
-.entry-title { font-weight: 700; }
-.entry-period { text-align: right; color: #64748b; font-size: 9pt; white-space: nowrap; padding-left: 9pt; }
-.entry-detail { margin: 3pt 0 0; }
-</style></head><body><div class="WordSection1">
-<div class="header-wrap"><table class="header"><tr>
-<td><div class="resume-name">${escapeHtml(contact.name || '姓名')}</div><div class="resume-target">${escapeHtml(contact.target || '个人简历')}</div>${education ? `<div class="resume-education">${escapeHtml(education)}</div>` : ''}</td>
-<td class="contact">${contactLines.map(line => `<div>${escapeHtml(line)}</div>`).join('')}</td>
-${photoUrl ? `<td class="photo"><img src="${escapeHtml(photoUrl)}" alt="个人头像" width="98" height="98"></td>` : ''}
-</tr></table></div>
-${skillsBody}${experienceBody}
-</div></body></html>`
 }
 
 function downloadWord(html: string, fileName: string) {
@@ -176,6 +118,12 @@ export function Resume({ api, userId }: { api: Api; userId: string }) {
   const [template, setTemplate] = useState<Template>(stored?.template ?? 'classic')
   const [notice, setNotice] = useState('')
   const [photoUrl, setPhotoUrl] = useState(stored?.photoUrl ?? '')
+  const [archives, setArchives] = useState<ResumeArchive[]>([])
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [saveName, setSaveName] = useState('')
+  const [replaceId, setReplaceId] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [cropUrl, setCropUrl] = useState('')
   const [cropPosition, setCropPosition] = useState({ x: 50, y: 50 })
   const [cropScale, setCropScale] = useState(0.75)
@@ -203,6 +151,11 @@ export function Resume({ api, userId }: { api: Api; userId: string }) {
     void api<SkillEntry[]>('/me/skill-entries').then(entries => { if (active) setSkills(entries) }).catch(() => { if (active) setNotice('能力词条暂时无法加载。') })
     return () => { active = false }
   }, [api])
+  useEffect(() => {
+    let active = true
+    void api<ResumeArchive[]>('/me/resumes').then(rows => { if (active) setArchives(rows) }).catch(() => {})
+    return () => { active = false }
+  }, [api])
   useEffect(() => () => { if (cropUrl) URL.revokeObjectURL(cropUrl) }, [cropUrl])
   useEffect(() => {
     try {
@@ -221,6 +174,62 @@ export function Resume({ api, userId }: { api: Api; userId: string }) {
   }
   function exportPdf() {
     printResume(resumeDocumentHtml({ contact, experiences, skills: selectedSkillEntries, photoUrl, template }))
+  }
+  function openSave() {
+    setSaveError('')
+    setReplaceId('')
+    setSaveName(contact.name.trim() ? `${contact.name.trim()}的简历` : `我的简历 ${archives.length + 1}`)
+    setSaveOpen(true)
+  }
+  async function saveResume(event: FormEvent) {
+    event.preventDefault()
+    const name = saveName.trim()
+    if (!name) { setSaveError('请为存档命名。'); return }
+    if (archives.length >= 3 && !replaceId) { setSaveError('已保存 3 份简历，请选择一个旧存档替换。'); return }
+    setSaving(true)
+    setSaveError('')
+    try {
+      const content = JSON.stringify({
+        contact,
+        experiences,
+        skills: selectedSkillEntries.map(({ id, name, description }) => ({ id, name, description })),
+        template,
+        photoUrl,
+      } satisfies SavedResumeContent)
+      const saved = await api<ResumeArchive>('/me/resumes', { method: 'POST', body: JSON.stringify({ name, content, replace_id: replaceId || null }) })
+      setArchives(await api<ResumeArchive[]>('/me/resumes'))
+      setSaveOpen(false)
+      setNotice(`已保存简历「${saved.name}」。`)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : '保存失败，请重试。')
+    } finally {
+      setSaving(false)
+    }
+  }
+  async function loadArchive(id: string) {
+    try {
+      const detail = await api<ResumeArchiveDetail>(`/me/resumes/${id}`)
+      const parsed = parseSavedResume(detail.content)
+      if (!parsed) { setNotice('该存档内容无法读取。'); return }
+      setContact(parsed.contact)
+      setExperiences(parsed.experiences.length ? parsed.experiences : [blankExperience()])
+      setSelectedSkills(parsed.skills.map(skill => skill.id).filter(id => skills.some(skill => skill.id === id)))
+      setTemplate(parsed.template)
+      setPhotoUrl(parsed.photoUrl)
+      setNotice(`已载入存档「${detail.name}」。`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '载入失败，请重试。')
+    }
+  }
+  async function deleteArchive(archive: ResumeArchive) {
+    if (!confirm(`删除存档「${archive.name}」？`)) return
+    try {
+      await api(`/me/resumes/${archive.id}`, { method: 'DELETE' })
+      setArchives(await api<ResumeArchive[]>('/me/resumes'))
+      setNotice(`已删除存档「${archive.name}」。`)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '删除失败，请重试。')
+    }
   }
   return <section className="resume-builder">
     <form className="resume-form" onSubmit={reset}>
@@ -320,7 +329,15 @@ export function Resume({ api, userId }: { api: Api; userId: string }) {
     </form>
     <div className="resume-preview-wrap"><div className="resume-toolbar"><div className="resume-template-picker" role="group" aria-label="简历模板">
       <span>模板</span><button type="button" aria-pressed={template === 'classic'} onClick={() => setTemplate('classic')}>经典</button><button type="button" aria-pressed={template === 'modern'} onClick={() => setTemplate('modern')}>现代</button><button type="button" aria-pressed={template === 'compact'} onClick={() => setTemplate('compact')}>简洁</button>
-    </div><div className="resume-export"><button type="button" onClick={exportWord}>导出 Word</button><button type="button" onClick={exportPdf}>导出 PDF</button></div></div>
+    </div><div className="resume-export"><button type="button" onClick={openSave}>保存简历</button><button type="button" onClick={exportWord}>导出 Word</button><button type="button" onClick={exportPdf}>导出 PDF</button></div></div>
+    {archives.length > 0 && <div className="resume-archives" aria-label="已保存的简历">
+      <span>已保存 {archives.length}/3：</span>
+      {archives.map(archive => <span className="resume-archive" key={archive.id}>
+        <b>{archive.name}</b>
+        <button type="button" onClick={() => loadArchive(archive.id)}>载入</button>
+        <button type="button" onClick={() => deleteArchive(archive)}>删除</button>
+      </span>)}
+    </div>}
     <div ref={previewPages} className={`resume-pages template-${template}`} style={{ '--resume-preview-scale': previewScale } as React.CSSProperties} aria-label="简历预览">
       {pages.map((page, pageIndex) => <div className="resume-page-frame" key={pageIndex}><article ref={pageIndex === 0 ? previewPage : undefined} className="resume-preview">
         {pageIndex === 0 && <header><div className="resume-header-info"><div><h1>{contact.name || '姓名'}</h1><h2>{contact.target || '个人简历'}</h2>{(contact.school || contact.education) && <p className="resume-education">{[contact.school, contact.education].filter(Boolean).join('　|　')}</p>}</div><div className="resume-contact">{(contact.phone || contact.email || contact.link ? [contact.phone, contact.email, contact.link].filter(Boolean) : ['手机号', '邮箱', '个人主页']).map((line, index) => <p key={index}>{line}</p>)}</div></div>{photoUrl && <img className="resume-photo" src={photoUrl} alt="个人头像" />}</header>}
@@ -333,5 +350,22 @@ export function Resume({ api, userId }: { api: Api; userId: string }) {
         {pages.length > 1 && <footer>{pageIndex + 1} / {pages.length}</footer>}
       </article></div>)}
     </div></div>
+    {saveOpen && <div className="resume-crop-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !saving) setSaveOpen(false) }}>
+      <form className="resume-crop-dialog resume-save-dialog" role="dialog" aria-modal="true" aria-labelledby="resume-save-title" onSubmit={saveResume}>
+        <h2 id="resume-save-title">保存简历</h2>
+        <label>存档名称<input maxLength={60} required value={saveName} onChange={event => setSaveName(event.target.value)} /></label>
+        {archives.length >= 3 && <fieldset className="resume-save-replace"><legend>已保存 3 份，选择要替换的旧存档</legend>
+          {archives.map(archive => <label key={archive.id}>
+            <input type="radio" name="replace-archive" value={archive.id} checked={replaceId === archive.id} onChange={() => setReplaceId(archive.id)} />
+            <span><b>{archive.name}</b><small>更新于 {archive.updated_at}</small></span>
+          </label>)}
+        </fieldset>}
+        {saveError && <p role="alert">{saveError}</p>}
+        <div className="resume-crop-actions">
+          <button type="button" disabled={saving} onClick={() => setSaveOpen(false)}>取消</button>
+          <button type="submit" className="primary" disabled={saving}>{saving ? '保存中…' : archives.length >= 3 ? '替换并保存' : '保存'}</button>
+        </div>
+      </form>
+    </div>}
   </section>
 }
